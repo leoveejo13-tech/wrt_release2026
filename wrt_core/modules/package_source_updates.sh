@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # install_feeds 前的软件包源码替换与补齐。
 
+allow_arm64_golang_bootstrap() {
+    # The feed already ships a verified arm64 bootstrap; older recipes omit it here.
+    sed -i -E '/^BOOTSTRAP_GO_VALID_OS_ARCH[[:blank:]]*:=/ {
+        :arches
+        /\\$/ { N; b arches; }
+        /(^|[=[:space:]])linux_arm64([[:space:]]|$)/! s/^(BOOTSTRAP_GO_VALID_OS_ARCH[[:blank:]]*:=)[[:blank:]]*/\1 linux_arm64 /
+    }' "$1"
+}
+
+
 update_golang() {
     if [[ -d ./feeds/packages/lang/golang ]]; then
         echo "正在更新 golang 软件包..."
@@ -9,6 +19,16 @@ update_golang() {
             echo "错误：克隆 golang 仓库 $GOLANG_REPO 失败" >&2
             exit 1
         fi
+        allow_arm64_golang_bootstrap ./feeds/packages/lang/golang/golang/Makefile
+    fi
+}
+
+
+restrict_x64_node_host_binary() {
+    local recipe=./feeds/packages/lang/node/node/Makefile
+    # This recipe only provides an x86-64 archive. Other hosts build from source.
+    if [[ -f $recipe ]] && grep -qxF 'NODEJS_BIN:=node-v$(PKG_VERSION)-linux-x64.tar.gz' "$recipe"; then
+        sed -i 's/^ifeq (\$(CONFIG_NODEJS_HOST_BIN),y)$/ifeq ($(CONFIG_NODEJS_HOST_BIN):$(HOST_ARCH),y:x86_64)/' "$recipe"
     fi
 }
 

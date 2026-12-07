@@ -65,9 +65,15 @@ verify_custom_feed_installed_paths() {
         luci-app-wolultra luci-app-mini-diskmanager luci-app-homeproxy sing-box
         axonhub luci-app-axonhub gecoosac luci-app-gecoosac
         luci-app-tingreader luci-app-upnp miniupnpd
-        taskd luci-lib-xterm luci-lib-taskd luci-app-store
+        luci-app-device-gateway
+        luci-app-store taskd luci-lib-taskd luci-lib-xterm
     )
     local missing_package_dirs=()
+
+    case "${LUCI_STACK:-none}" in
+        istore) required_package_dirs+=(quickstart luci-app-quickstart) ;;
+        vantage) required_package_dirs+=(luci-theme-vantage luci-app-vantage luci-app-quickstart-network) ;;
+    esac
 
     if [[ ${DAED_PACKAGES_ENABLED:-0} == "1" ]]; then
         required_package_dirs+=(dae daed luci-app-daede vmlinux-btf)
@@ -107,6 +113,53 @@ verify_expected_kernel_version() {
     fi
 }
 
+verify_luci_stack_config() {
+    local config_path="$1"
+    local stack="$2"
+    local pkg
+    local missing_packages=()
+    local packages=(luci-app-store taskd luci-lib-taskd luci-lib-xterm)
+    local excluded=()
+
+    case "$stack" in
+        istore)
+            packages+=(luci-theme-argon quickstart luci-app-quickstart kmod-md-mod luci-app-mini-diskmanager)
+            ;;
+        vantage)
+            packages+=(luci-theme-vantage luci-app-vantage luci-app-quickstart-network)
+            excluded+=(quickstart luci-app-quickstart luci-app-netwiz)
+            ;;
+    esac
+    if [[ $stack != none ]]; then
+        packages+=(luci-theme-aurora)
+    fi
+    if [[ -d "$(dirname "$config_path")/feeds/luci/modules/luci-base/ucode" ]]; then
+        packages+=(luci-theme-bootstrap)
+        if [[ $stack != none ]]; then
+            packages+=(luci-app-aurora-config luci-i18n-aurora-config-zh-cn)
+        fi
+        if [[ $stack == istore ]]; then
+            packages+=(luci-app-argon-config luci-i18n-argon-config-zh-cn ucode-mod-math)
+        fi
+    fi
+
+    for pkg in "${packages[@]}"; do
+        if ! grep -qxF "CONFIG_PACKAGE_$pkg=y" "$config_path"; then
+            missing_packages+=("$pkg")
+        fi
+    done
+    if [[ ${#missing_packages[@]} -ne 0 ]]; then
+        printf 'Error: make defconfig dropped required packages for LuCI stack %s:\n' "$stack" >&2
+        printf '  - %s\n' "${missing_packages[@]}" >&2
+        return 1
+    fi
+    for pkg in "${excluded[@]}"; do
+        if grep -qxF "CONFIG_PACKAGE_$pkg=y" "$config_path"; then
+            printf 'Error: LuCI stack %s cannot include %s.\n' "$stack" "$pkg" >&2
+            return 1
+        fi
+    done
+}
 
 verify_daed_config() {
     local config_path="$1"

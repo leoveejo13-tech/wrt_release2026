@@ -8,6 +8,7 @@ remove_unwanted_packages() {
         "luci-app-vssr" "luci-app-daed" "luci-app-dae" "luci-app-alist" "luci-app-homeproxy"
         "luci-app-haproxy-tcp" "luci-app-openclash" "luci-app-mihomo" "luci-app-appfilter"
         "luci-app-msd_lite" "luci-app-unblockneteasemusic" "luci-app-adguardhome"
+        "luci-app-store"
     )
     local packages_net=(
         "haproxy" "xray-core" "xray-plugin" "dns2socks" "alist" "hysteria"
@@ -19,11 +20,13 @@ remove_unwanted_packages() {
     local packages_utils=(
         "cups"
     )
-    if supports_ucode_luci_themes; then
-        luci_packages+=(
-            "luci-app-argon-config" "luci-theme-argon"
-            "luci-app-aurora-config" "luci-theme-aurora"
-        )
+    if supports_ucode_luci_themes && [[ ${LUCI_STACK:-none} != none ]]; then
+        luci_packages+=(luci-app-aurora-config luci-theme-aurora)
+        if [[ $LUCI_STACK == istore ]]; then
+            luci_packages+=(luci-app-argon-config luci-theme-argon)
+        else
+            luci_packages+=(luci-app-vantage luci-theme-vantage)
+        fi
     fi
     if [[ ${DAED_PACKAGES_ENABLED:-0} == "1" ]]; then
         luci_packages+=("luci-app-daede")
